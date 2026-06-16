@@ -3,14 +3,50 @@ package main
 import (
 	"net/http"
 	"strings"
+	"time"
 
 	"golang.org/x/crypto/bcrypt"
 )
 
 type AuthPageData struct {
-	Errors []string
-	Name   string
-	Email  string
+	Errors    []string
+	Name      string
+	Email     string
+	CSRFToken string
+}
+
+func getLoginAttemptState(ip string) (*loginAttempt, bool) {
+	loginAttemptsMu.Lock()
+	defer loginAttemptsMu.Unlock()
+	attempt, ok := loginAttempts[ip]
+	if !ok {
+		return nil, false
+	}
+	if time.Now().Before(attempt.lockUntil) {
+		return attempt, true
+	}
+	return attempt, false
+}
+
+func incrementLoginAttempt(ip string) {
+	loginAttemptsMu.Lock()
+	defer loginAttemptsMu.Unlock()
+	attempt, ok := loginAttempts[ip]
+	if !ok {
+		attempt = &loginAttempt{count: 0, lastAttempt: time.Now()}
+		loginAttempts[ip] = attempt
+	}
+	attempt.count++
+	attempt.lastAttempt = time.Now()
+	if attempt.count >= 5 {
+		attempt.lockUntil = time.Now().Add(15 * time.Minute)
+	}
+}
+
+func clearLoginAttempts(ip string) {
+	loginAttemptsMu.Lock()
+	defer loginAttemptsMu.Unlock()
+	delete(loginAttempts, ip)
 }
 
 func showLoginHandler(w http.ResponseWriter, r *http.Request) {
@@ -26,7 +62,8 @@ func showLoginHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	data := AuthPageData{
-		Errors: errors,
+		Errors:    errors,
+		CSRFToken: ensureCSRFToken(w, r),
 	}
 
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -36,8 +73,24 @@ func showLoginHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 func loginHandler(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+
+	if !validateCSRFToken(r) {
+		http.Error(w, "Invalid CSRF token.", http.StatusForbidden)
+		return
+	}
+
 	email := strings.TrimSpace(r.FormValue("email"))
 	password := r.FormValue("password")
+	ip := getClientIP(r)
+
+	if _, locked := getLoginAttemptState(ip); locked {
+		saveFlashErrorsAndRedirect(w, r, []string{"Too many login attempts. Silakan hubungi administrator."}, "/login")
+		return
+	}
 
 	var errors []string
 	if email == "" {
@@ -48,18 +101,21 @@ func loginHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if len(errors) > 0 {
+		incrementLoginAttempt(ip)
 		saveFlashErrorsAndRedirect(w, r, errors, "/login")
 		return
 	}
 
 	user, err := GetUserByEmail(email)
 	if err != nil {
+		incrementLoginAttempt(ip)
 		errors = append(errors, "Database query error.")
 		saveFlashErrorsAndRedirect(w, r, errors, "/login")
 		return
 	}
 
 	if user == nil {
+		incrementLoginAttempt(ip)
 		errors = append(errors, "The provided credentials do not match our records.")
 		saveFlashErrorsAndRedirect(w, r, errors, "/login")
 		return
@@ -68,10 +124,13 @@ func loginHandler(w http.ResponseWriter, r *http.Request) {
 	// Compare bcrypt hash
 	err = bcrypt.CompareHashAndPassword([]byte(user.Password), []byte(password))
 	if err != nil {
+		incrementLoginAttempt(ip)
 		errors = append(errors, "The provided credentials do not match our records.")
 		saveFlashErrorsAndRedirect(w, r, errors, "/login")
 		return
 	}
+
+	clearLoginAttempts(ip)
 
 	// Session login
 	session, _ := sessionStore.Get(r, "nextstate-session")
@@ -102,7 +161,8 @@ func showRegisterHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	data := AuthPageData{
-		Errors: errors,
+		Errors:    errors,
+		CSRFToken: ensureCSRFToken(w, r),
 	}
 
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")

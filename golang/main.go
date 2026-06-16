@@ -2,14 +2,18 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"html/template"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/gorilla/mux"
@@ -25,6 +29,24 @@ var (
 	tmplCreateProj *template.Template
 	tmplShowProj   *template.Template
 	tmplTeamView   *template.Template
+)
+
+type rateInfo struct {
+	count       int
+	windowStart time.Time
+}
+
+type loginAttempt struct {
+	count       int
+	lastAttempt time.Time
+	lockUntil   time.Time
+}
+
+var (
+	requestRates    = make(map[string]*rateInfo)
+	requestRatesMu  sync.Mutex
+	loginAttempts   = make(map[string]*loginAttempt)
+	loginAttemptsMu sync.Mutex
 )
 
 // Context keys
@@ -97,6 +119,7 @@ func main() {
 		Path:     "/",
 		MaxAge:   3600 * 24 * 7, // 7 days
 		HttpOnly: true,
+		SameSite: http.SameSiteLaxMode,
 	}
 
 	// Initialize template configurations
@@ -107,6 +130,9 @@ func main() {
 
 	// Middlewares
 	r.Use(loggingMiddleware)
+	r.Use(securityHeadersMiddleware)
+	r.Use(rateLimitMiddleware)
+	r.Use(csrfMiddleware)
 
 	// Static files handling
 	r.PathPrefix("/css/").Handler(http.StripPrefix("/", http.FileServer(http.Dir("./public"))))
@@ -234,6 +260,99 @@ func guestMiddleware(next http.Handler) http.Handler {
 		if session.Values["user_id"] != nil {
 			http.Redirect(w, r, "/", http.StatusSeeOther)
 			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func getClientIP(r *http.Request) string {
+	forwarded := r.Header.Get("X-Forwarded-For")
+	if forwarded != "" {
+		parts := strings.Split(forwarded, ",")
+		return strings.TrimSpace(parts[0])
+	}
+	ip, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return ip
+}
+
+func generateRandomToken(n int) (string, error) {
+	b := make([]byte, n)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	return base64.RawURLEncoding.EncodeToString(b), nil
+}
+
+func ensureCSRFToken(w http.ResponseWriter, r *http.Request) string {
+	session, _ := sessionStore.Get(r, "nextstate-session")
+	token, _ := session.Values["csrf_token"].(string)
+	if token == "" {
+		newToken, err := generateRandomToken(32)
+		if err != nil {
+			return ""
+		}
+		token = newToken
+		session.Values["csrf_token"] = token
+		session.Save(r, w)
+	}
+	return token
+}
+
+func validateCSRFToken(r *http.Request) bool {
+	session, _ := sessionStore.Get(r, "nextstate-session")
+	token, _ := session.Values["csrf_token"].(string)
+	if token == "" {
+		return false
+	}
+	csfrToken := r.FormValue("csrf_token")
+	return csfrToken != "" && csfrToken == token
+}
+
+func securityHeadersMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("X-Frame-Options", "DENY")
+		w.Header().Set("Referrer-Policy", "strict-origin-when-cross-origin")
+		w.Header().Set("X-XSS-Protection", "1; mode=block")
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com; font-src 'self' https://fonts.gstatic.com https://cdnjs.cloudflare.com; img-src 'self' data:;")
+		next.ServeHTTP(w, r)
+	})
+}
+
+func rateLimitMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ip := getClientIP(r)
+		requestRatesMu.Lock()
+		rate, ok := requestRates[ip]
+		if !ok || time.Since(rate.windowStart) > time.Minute {
+			rate = &rateInfo{count: 0, windowStart: time.Now()}
+			requestRates[ip] = rate
+		}
+		rate.count++
+		count := rate.count
+		requestRatesMu.Unlock()
+
+		if count > 120 {
+			http.Error(w, "Too many requests. Please try again later.", http.StatusTooManyRequests)
+			return
+		}
+
+		next.ServeHTTP(w, r)
+	})
+}
+
+func csrfMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost || r.Method == http.MethodPut || r.Method == http.MethodDelete || r.Method == http.MethodPatch {
+			// Ensure form values are available for CSRF validation
+			r.ParseMultipartForm(32 << 20)
+			if !validateCSRFToken(r) {
+				http.Error(w, "Invalid CSRF token.", http.StatusForbidden)
+				return
+			}
 		}
 		next.ServeHTTP(w, r)
 	})

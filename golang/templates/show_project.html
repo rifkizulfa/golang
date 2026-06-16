@@ -40,14 +40,14 @@
                     <span class="badge status-{{ tolower (replace .Status " " " -") }}">{{ .Status }}</span>
                 </div>
                 <div class="task-actions">
-                    <button class="action-btn" title="Edit" onclick="openEditModal(
-                      '{{ .ID }}',
-                      '{{ .Title }}',
-                      '{{ .Description }}',
-                      '{{ .Status }}',
-                      '{{ .Priority }}',
-                      '{{ .DueDate }}'
-                    )">
+                    <button class="action-btn" title="Edit"
+                        data-task-id="{{ .ID }}"
+                        data-task-title="{{ .Title }}"
+                        data-task-description="{{ .Description }}"
+                        data-task-status="{{ .Status }}"
+                        data-task-priority="{{ .Priority }}"
+                        data-task-due-date="{{ .DueDate }}"
+                        onclick="openEditModal(this.dataset)">
                         <i class="fa-solid fa-pencil"></i>
                     </button>
                 
@@ -88,6 +88,7 @@
         </div>
         <p class="text-muted mb-3" style="font-size: 14px;">Add task for this project</p>
         <form method="POST" action="/projects/{{ .Data.Project.ID }}/tasks" enctype="multipart/form-data">
+            <input type="hidden" name="csrf_token" value="{{ .CSRFToken }}">
             <div class="form-group border-box">
                 <label>Task Title</label>
                 <input type="text" name="title" class="form-control" placeholder="Enter task title" required>
@@ -157,6 +158,7 @@
         </div>
 
         <form id="editTaskForm" method="POST" enctype="multipart/form-data">
+            <input type="hidden" name="csrf_token" value="{{ .CSRFToken }}">
             <input type="hidden" name="_method" value="PUT">
 
             <div class="form-group">
@@ -215,6 +217,7 @@
         <p class="text-muted mb-3" style="font-size: 14px;">Apakah Anda yakin ingin <span id="deleteItemName"
                 style="font-weight:bold;"></span>?</p>
         <form id="deleteModalForm" method="POST">
+            <input type="hidden" name="csrf_token" value="{{ .CSRFToken }}">
             <input type="hidden" name="_method" value="DELETE">
             <div class="modal-footer mt-4 gap-2" style="display:flex; justify-content:center;">
                 <button type="button" class="btn border-btn"
@@ -226,17 +229,17 @@
 </div>
 
 <script>
-    function openEditModal(id, title, description, status, priority, due_date) {
+    function openEditModal(task) {
         document.getElementById('editTaskModal').style.display = 'flex';
 
-        document.getElementById('edit_title').value = title || '';
-        document.getElementById('edit_description').value = description || '';
-        document.getElementById('edit_status').value = status || 'To Do';
-        document.getElementById('edit_priority').value = priority || 'Medium';
-        document.getElementById('edit_due_date').value = due_date || '';
+        document.getElementById('edit_title').value = task.taskTitle || '';
+        document.getElementById('edit_description').value = task.taskDescription || '';
+        document.getElementById('edit_status').value = task.taskStatus || 'To Do';
+        document.getElementById('edit_priority').value = task.taskPriority || 'Medium';
+        document.getElementById('edit_due_date').value = task.taskDueDate || '';
 
         // set action form
-        document.getElementById('editTaskForm').action = '/tasks/' + id;
+        document.getElementById('editTaskForm').action = '/tasks/' + task.taskId;
     }
 
     function closeEditModal() {

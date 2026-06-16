@@ -15,6 +15,7 @@ type CommonPageData struct {
 	UserAvatar      string
 	ActivePage      string
 	MainContentFull bool
+	CSRFToken       string
 	Data            interface{}
 }
 
@@ -32,6 +33,7 @@ func homeHandler(w http.ResponseWriter, r *http.Request) {
 		UserAvatar:      string(user.Name[0]),
 		ActivePage:      "dashboard",
 		MainContentFull: false,
+		CSRFToken:       ensureCSRFToken(w, r),
 		Data: map[string]interface{}{
 			"Projects": projects,
 		},
@@ -57,6 +59,7 @@ func projectCreateHandler(w http.ResponseWriter, r *http.Request) {
 		UserAvatar:      string(user.Name[0]),
 		ActivePage:      "dashboard",
 		MainContentFull: false,
+		CSRFToken:       ensureCSRFToken(w, r),
 		Data: map[string]interface{}{
 			"Projects": projects,
 		},
@@ -178,6 +181,7 @@ func projectShowHandler(w http.ResponseWriter, r *http.Request) {
 		UserAvatar:      string(user.Name[0]),
 		ActivePage:      "dashboard",
 		MainContentFull: true,
+		CSRFToken:       ensureCSRFToken(w, r),
 		Data: map[string]interface{}{
 			"Project":         project,
 			"Tasks":           tasks,

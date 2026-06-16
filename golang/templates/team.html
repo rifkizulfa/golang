@@ -23,7 +23,11 @@
                     </div>
                         <div class="team-actions">
                             <button class="action-btn" title="Edit"
-                                onclick="openEditTeamModal('{{ .ID }}', '{{ .Name }}', '{{ .Phone }}', '{{ .Role }}')">
+                                data-team-id="{{ .ID }}"
+                                data-team-name="{{ .Name }}"
+                                data-team-phone="{{ .Phone }}"
+                                data-team-role="{{ .Role }}"
+                                onclick="openEditTeamModal(this.dataset)">
                                 <i class="fa-solid fa-pencil"></i>
                             </button>
                         
@@ -74,6 +78,7 @@
           </div>
           <p class="text-muted mb-3" style="font-size: 14px;">Add a new member to your team</p>
           <form method="POST" action="/team">
+              <input type="hidden" name="csrf_token" value="{{ .CSRFToken }}">
               <div class="form-group">
                   <label>Name</label>
                   <input type="text" name="name" class="form-control" placeholder="Enter member name" required>
@@ -104,6 +109,7 @@
           </div>
           <p class="text-muted mb-3" style="font-size: 14px;">Update information for this team member</p>
           <form id="editTeamForm" method="POST">
+              <input type="hidden" name="csrf_token" value="{{ .CSRFToken }}">
               <input type="hidden" name="_method" value="PUT">
               <div class="form-group mt-3">
                   <label>Name</label>
@@ -131,6 +137,7 @@
           <h3 style="color: #e53e3e; margin-bottom: 15px;"><i class="fa-solid fa-triangle-exclamation"></i> Confirm Deletion</h3>
           <p class="text-muted mb-3" style="font-size: 14px;">Apakah Anda yakin ingin <span id="deleteItemName" style="font-weight:bold;"></span>?</p>
           <form id="deleteModalForm" method="POST">
+              <input type="hidden" name="csrf_token" value="{{ .CSRFToken }}">
               <input type="hidden" name="_method" value="DELETE">
               <div class="modal-footer mt-4 gap-2" style="display:flex; justify-content:center;">
                   <button type="button" class="btn border-btn" onclick="document.getElementById('deleteConfirmModal').style.display='none'">Cancel</button>
@@ -141,12 +148,12 @@
   </div>
 
   <script>
-  function openEditTeamModal(id, name, phone, role) {
+  function openEditTeamModal(member) {
       document.getElementById('editTeamModal').style.display = 'flex';
-      document.getElementById('edit_team_name').value = name || '';
-      document.getElementById('edit_team_phone').value = phone || '';
-      document.getElementById('edit_team_role').value = role || '';
-      document.getElementById('editTeamForm').action = '/team/' + id;
+      document.getElementById('edit_team_name').value = member.teamName || '';
+      document.getElementById('edit_team_phone').value = member.teamPhone || '';
+      document.getElementById('edit_team_role').value = member.teamRole || '';
+      document.getElementById('editTeamForm').action = '/team/' + member.teamId;
   }
 
   function openDeleteModal(url, itemName) {

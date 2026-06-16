@@ -44,6 +44,7 @@ func teamIndexHandler(w http.ResponseWriter, r *http.Request) {
 		UserAvatar:      string(user.Name[0]),
 		ActivePage:      "team",
 		MainContentFull: true,
+		CSRFToken:       ensureCSRFToken(w, r),
 		Data: map[string]interface{}{
 			"TeamMembers": membersData,
 		},

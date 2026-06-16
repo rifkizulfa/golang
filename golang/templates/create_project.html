@@ -27,6 +27,7 @@
           </div>
           <p class="text-muted mb-3" style="font-size: 14px;">Add a new project to your list</p>
           <form method="POST" action="/projects">
+              <input type="hidden" name="csrf_token" value="{{ .CSRFToken }}">
               <div class="form-group mt-3">
                   <label for="name">Project Name</label>
                   <input type="text" id="name" name="name" class="form-control" placeholder="Enter project name" required>
