@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Login - NextState</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/style.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body>
+  <div class="auth-wrapper">
+    <div class="auth-card">
+      <div style="text-align: center; margin-bottom: 2rem;">
+        <i class="fa-solid fa-folder-open" style="font-size: 3rem; color: #818cf8; margin-bottom: 1rem;"></i>
+        <h2>Welcome Back</h2>
+        <p>Manage your projects with precision</p>
+      </div>
+
+      {{ if .Errors }}
+        <div class="error-msg">
+          <i class="fa-solid fa-circle-exclamation" style="margin-right: 8px;"></i>
+          {{ range .Errors }}
+            <div>{{ . }}</div>
+          {{ end }}
+        </div>
+      {{ end }}
+
+      <form method="POST" action="/login" class="auth-form">
+        <div class="form-group">
+          <label for="email">Email Address</label>
+          <input type="email" id="email" name="email" value="{{ .Email }}" placeholder="example@nextstate.com" required autofocus>
+        </div>
+
+        <div class="form-group">
+          <label for="password">Password</label>
+          <input type="password" id="password" name="password" placeholder="••••••••" required>
+        </div>
+
+        <div class="form-group" style="display: flex; align-items: center; gap: 8px; margin-top: -8px; margin-bottom: 24px;">
+          <input type="checkbox" id="remember" name="remember" style="width: auto;">
+          <label for="remember" style="margin: 0; cursor: pointer; color: var(--text-dim);">Remember me</label>
+        </div>
+
+        <button type="submit" class="auth-btn">
+          Sign In <i class="fa-solid fa-arrow-right" style="margin-left: 8px;"></i>
+        </button>
+      </form>
+
+      <div class="auth-footer">
+        Don't have an account? <a href="/register">Create Account</a>
+      </div>
+    </div>
+  </div>
+</body>
+</html>
