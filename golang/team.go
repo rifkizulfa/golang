@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/gorilla/mux"
-	"golang.org/x/crypto/bcrypt"
 )
 
 // teamIndexHandler handles GET /team
@@ -75,20 +74,17 @@ func teamStoreHandler(w http.ResponseWriter, r *http.Request) {
 	slug = reg.ReplaceAllString(slug, "")
 	email := fmt.Sprintf("%s%d@example.com", slug, rand.Intn(9000)+1000)
 
-	// Hash password: 'password123'
-	hashedPassword, err := bcrypt.GenerateFromPassword([]byte("password123"), bcrypt.DefaultCost)
-	if err != nil {
-		http.Error(w, "Failed to secure password", http.StatusInternalServerError)
-		return
-	}
+	// Gunakan password default plain text tanpa hashing
+	plainPassword := "password123"
 
-	_, err = CreateUser(name, email, string(hashedPassword), phone, role)
+	_, err := CreateUser(name, email, plainPassword, phone, role)
 	if err != nil {
 		http.Error(w, fmt.Sprintf("Failed to add team member: %v", err), http.StatusInternalServerError)
 		return
 	}
 
 	http.Redirect(w, r, "/team", http.StatusSeeOther)
+
 }
 
 // teamUpdateHandler handles PUT /team/{id}

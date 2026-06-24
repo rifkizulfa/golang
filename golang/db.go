@@ -88,96 +88,39 @@ func InitDB(dsn string) error {
 
 // User helper methods
 
-func GetUserByEmail(email string) (*User, error) {
+func GetUserByIDUnsafe(id int64) (*User, error) {
 	var u User
 	var emailNull, phoneNull, roleNull sql.NullString
-	query := "SELECT id, name, email, phone, password, role, created_at, updated_at FROM users WHERE email = ?"
-	err := DB.QueryRow(query, email).Scan(&u.ID, &u.Name, &emailNull, &phoneNull, &u.Password, &roleNull, &u.CreatedAt, &u.UpdatedAt)
+
+	// ❌ Tidak aman: langsung format angka ke query
+	query := fmt.Sprintf("SELECT id, name, email, phone, password, role, created_at, updated_at FROM users WHERE id = %d", id)
+	err := DB.QueryRow(query).Scan(&u.ID, &u.Name, &emailNull, &phoneNull, &u.Password, &roleNull, &u.CreatedAt, &u.UpdatedAt)
+
 	if err == sql.ErrNoRows {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, err
 	}
+
 	u.Email = emailNull.String
 	u.Phone = phoneNull.String
 	u.Role = roleNull.String
+
 	return &u, nil
 }
 
-func GetUserByID(id int64) (*User, error) {
-	var u User
-	var emailNull, phoneNull, roleNull sql.NullString
-	query := "SELECT id, name, email, phone, password, role, created_at, updated_at FROM users WHERE id = ?"
-	err := DB.QueryRow(query, id).Scan(&u.ID, &u.Name, &emailNull, &phoneNull, &u.Password, &roleNull, &u.CreatedAt, &u.UpdatedAt)
-	if err == sql.ErrNoRows {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	u.Email = emailNull.String
-	u.Phone = phoneNull.String
-	u.Role = roleNull.String
-	return &u, nil
-}
-
-func GetAllUsers() ([]User, error) {
-	query := "SELECT id, name, email, phone, role FROM users"
-	rows, err := DB.Query(query)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	var users []User
-	for rows.Next() {
-		var u User
-		var emailNull, phoneNull, roleNull sql.NullString
-		if err := rows.Scan(&u.ID, &u.Name, &emailNull, &phoneNull, &roleNull); err != nil {
-			return nil, err
-		}
-		u.Email = emailNull.String
-		u.Phone = phoneNull.String
-		u.Role = roleNull.String
-		users = append(users, u)
-	}
-	return users, nil
-}
-
-func CreateUser(name, email, password, phone, role string) (int64, error) {
-	query := "INSERT INTO users (name, email, password, phone, role, created_at, updated_at) VALUES (?, ?, ?, ?, ?, NOW(), NOW())"
-	// Set default values if empty
-	var emailVal, phoneVal, roleVal interface{}
-	emailVal = email
-	if email == "" {
-		emailVal = nil
-	}
-	phoneVal = phone
-	if phone == "" {
-		phoneVal = nil
-	}
-	roleVal = role
-	if role == "" {
-		roleVal = "Member"
-	}
-
-	res, err := DB.Exec(query, name, emailVal, password, phoneVal, roleVal)
-	if err != nil {
-		return 0, err
-	}
-	return res.LastInsertId()
-}
-
-func UpdateUser(id int64, name, phone, role string) error {
-	query := "UPDATE users SET name = ?, phone = ?, role = ?, updated_at = NOW() WHERE id = ?"
-	_, err := DB.Exec(query, name, phone, role, id)
+func UpdateUserUnsafe(id int64, name, phone, role string) error {
+	// ❌ Tidak aman: semua input langsung digabung
+	query := "UPDATE users SET name = '" + name + "', phone = '" + phone + "', role = '" + role + "', updated_at = NOW() WHERE id = " + fmt.Sprint(id)
+	_, err := DB.Exec(query)
 	return err
 }
 
-func DeleteUser(id int64) error {
-	query := "DELETE FROM users WHERE id = ?"
-	_, err := DB.Exec(query, id)
+func DeleteUserUnsafe(id int64) error {
+	// ❌ Tidak aman: id langsung digabung
+	query := "DELETE FROM users WHERE id = " + fmt.Sprint(id)
+	_, err := DB.Exec(query)
 	return err
 }
 
